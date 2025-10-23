@@ -1,7 +1,9 @@
+// --- IMPORTAR EL CEREBRO ---
 import { calcularSalidas } from './fuzzyBrain.js';
 
-const VELOCIDAD_GIRO = 0.01; 
+const VELOCIDAD_GIRO_FIJA = 0.01; 
 
+// --- 1. CONFIGURACIÓN BÁSICA DE THREE.JS ---
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xaaaaaa);
 
@@ -13,9 +15,11 @@ const renderer = new THREE.WebGLRenderer();
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
 
+// Luz para ver los modelos
 const light = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
 scene.add(light);
 
+// --- 2. CONTROLES DE CÁMARA ---
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.minDistance = 2;
@@ -23,91 +27,56 @@ controls.maxDistance = 10;
 controls.target.set(0, 0.5, 0);
 controls.update();
 
-function crearLavadora() {
-    const lavadoraGrupo = new THREE.Group();
-
-    const geometryCaja = new THREE.BoxGeometry(3, 4, 3);
-    const materialCaja = new THREE.MeshStandardMaterial({
-        color: 0xcccccc,
-        transparent: true,
-        opacity: 0.3
-    });
-    const cuerpoLavadora = new THREE.Mesh(geometryCaja, materialCaja);
-    cuerpoLavadora.position.y = 0.5;
-    lavadoraGrupo.add(cuerpoLavadora);
-
-    const geometryBase = new THREE.BoxGeometry(3.1, 0.5, 3.1);
-    const materialBase = new THREE.MeshStandardMaterial({ color: 0x444444 });
-    const baseLavadora = new THREE.Mesh(geometryBase, materialBase);
-    baseLavadora.position.y = -1.75;
-    lavadoraGrupo.add(baseLavadora);
-
-    const geometryTapa = new THREE.BoxGeometry(3.1, 0.2, 3.1);
-    const materialTapa = new THREE.MeshStandardMaterial({ color: 0x444444 });
-    const tapaLavadora = new THREE.Mesh(geometryTapa, materialTapa);
-    tapaLavadora.position.y = 2.4;
-    lavadoraGrupo.add(tapaLavadora);
-
-    const geometryPanel = new THREE.BoxGeometry(2.5, 0.5, 0.1);
-    const materialPanel = new THREE.MeshStandardMaterial({ color: 0x666666, roughness: 0.5 });
-    const panelControl = new THREE.Mesh(geometryPanel, materialPanel);
-    panelControl.position.set(0, 2.7, 1.5);
-    lavadoraGrupo.add(panelControl);
-
-    const geometryTambor = new THREE.CylinderGeometry(1.2, 1.2, 2.5, 32);
-    const materialTambor = new THREE.MeshStandardMaterial({
-        color: 0x888888,
-        metalness: 0.8,
-        roughness: 0.2,
-        wireframe: true
-    });
-    const tambor = new THREE.Mesh(geometryTambor, materialTambor);
-    tambor.position.y = 0.5;
-    lavadoraGrupo.add(tambor);
-
-    const geometryAgua = new THREE.CylinderGeometry(1.18, 1.18, 1, 32);
-    const materialAgua = new THREE.MeshStandardMaterial({
-        color: 0x0066ff,
-        transparent: true,
-        opacity: 0.7,
-        side: THREE.DoubleSide
-    });
-    const agua = new THREE.Mesh(geometryAgua, materialAgua);
-    agua.scale.y = 0.01;
-    agua.position.y = -0.75 + (0.01 / 2);
-    lavadoraGrupo.add(agua);
-
-    return { lavadoraGrupo, tambor, agua };
-}
-
+// --- 3. CREAR LOS MODELOS 3D ---
 const { lavadoraGrupo, tambor, agua } = crearLavadora();
 scene.add(lavadoraGrupo);
 
+// ==========================================================
+// --- 4. CONECTOR Y EVENT LISTENERS ---
+// ==========================================================
+
 var simOutput = { Tiempo_Lavado: 0, Cantidad_Detergente: 0, Cantidad_Agua: 0 };
-var velocidadGiro = 0; 
+var velocidadGiro = 0; // Por defecto 0 (apagado)
+
+// --- Variables de estado para el ciclo de lavado ---
+let estadoLavadora = 'APAGADA'; // 'APAGADA', 'LAVANDO', 'FINALIZADO'
+let tiempoInicioLavado = 0;
+let tiempoLavadoActual = 0; // Duración del lavado en segundos
+
 
 function actualizarSimulacion() {
+    // 1. Leer valores de los sliders
     var suciedad_in = parseFloat(document.getElementById('sliderSuciedad').value);
     var ropa_in = parseFloat(document.getElementById('sliderRopa').value);
     var tejido_in = parseFloat(document.getElementById('sliderTejido').value);
 
+    // 2. Actualizar etiquetas de texto (siempre)
     document.getElementById('valSuciedad').innerText = suciedad_in;
     document.getElementById('valRopa').innerText = ropa_in;
     document.getElementById('valTejido').innerText = tejido_in;
 
+    // 3. Revisar si la lavadora se debe apagar
     if (suciedad_in === 0 && ropa_in === 0 && tejido_in === 0) {
-        velocidadGiro = 0; 
+        estadoLavadora = 'APAGADA';
+        velocidadGiro = 0;
         agua.scale.y = 0.01;
         agua.position.y = -0.75 + (0.01 / 2);
+        agua.material.color.set(0x0066ff);
         
-        document.getElementById('resTiempo').innerText = "0.0";
-        document.getElementById('resDetergente').innerText = "0.0";
-        document.getElementById('resAgua').innerText = "0.0";
-        return; 
+        document.getElementById('resTiempo').innerText = "--";
+        document.getElementById('resDetergente').innerText = "--";
+        document.getElementById('resAgua').innerText = "--";
+        document.getElementById('countdown').innerText = "--";
+        
+        tiempoLavadoActual = 0;
+        tiempoInicioLavado = 0;
+        return;
     }
 
+    // 4. Si llegamos aquí, se ha iniciado o modificado un ciclo.
     simOutput = calcularSalidas(suciedad_in, ropa_in, tejido_in);
 
+    // 5. Aplicar lógica de Agua
     let aguaNormalizada = (simOutput.Cantidad_Agua - 10) / (50 - 10);
     let alturaMaxAgua = 2.5;
     let alturaMinAgua = 0.01;
@@ -117,15 +86,31 @@ function actualizarSimulacion() {
     agua.position.y = -0.75 + (alturaAguaObjetivo / 2);
     document.getElementById('resAgua').innerText = simOutput.Cantidad_Agua.toFixed(1);
 
+    // 6. Lógica de color del agua con detergente
+    const colorAguaPura = new THREE.Color(0x0066ff);
+    const colorConDetergente = new THREE.Color(0xd8e8ff);
+    let detergenteNormalizado = (simOutput.Cantidad_Detergente - 10) / (100 - 10);
+    agua.material.color.copy(colorAguaPura).lerp(colorConDetergente, detergenteNormalizado);
+    document.getElementById('resDetergente').innerText = simOutput.Cantidad_Detergente.toFixed(1);
+
+    // 7. Lógica de Giro y Temporizador
     if (suciedad_in === 0 && tejido_in === 0) {
+        // Caso especial: solo hay ropa, se llena de agua pero no lava.
+        estadoLavadora = 'APAGADA';
         velocidadGiro = 0;
+        tiempoLavadoActual = 0;
+        tiempoInicioLavado = 0;
         document.getElementById('resTiempo').innerText = "0.0";
-        document.getElementById('resDetergente').innerText = "0.0";
+        document.getElementById('countdown').innerText = "0.0";
     } else {
-        velocidadGiro = VELOCIDAD_GIRO; 
+        estadoLavadora = 'LAVANDO';
+        velocidadGiro = VELOCIDAD_GIRO_FIJA;
         
-        document.getElementById('resTiempo').innerText = simOutput.Tiempo_Lavado.toFixed(1);
-        document.getElementById('resDetergente').innerText = simOutput.Cantidad_Detergente.toFixed(1);
+        tiempoLavadoActual = simOutput.Tiempo_Lavado;
+        tiempoInicioLavado = Date.now();
+        
+        document.getElementById('resTiempo').innerText = tiempoLavadoActual.toFixed(1);
+        document.getElementById('countdown').innerText = tiempoLavadoActual.toFixed(1);
     }
 }
 
@@ -133,14 +118,42 @@ document.getElementById('sliderSuciedad').addEventListener('input', actualizarSi
 document.getElementById('sliderRopa').addEventListener('input', actualizarSimulacion);
 document.getElementById('sliderTejido').addEventListener('input', actualizarSimulacion);
 
+
+// ==========================================================
+// --- 5. BUCLE DE ANIMACIÓN (EL MOTOR) ---
+// ==========================================================
+
 function animate() {
     requestAnimationFrame(animate);
 
+    // --- Lógica del temporizador ---
+    if (estadoLavadora === 'LAVANDO') {
+        const tiempoTranscurrido = (Date.now() - tiempoInicioLavado) / 1000;
+        const tiempoRestante = tiempoLavadoActual - tiempoTranscurrido;
+
+        document.getElementById('countdown').innerText = tiempoRestante > 0 ? tiempoRestante.toFixed(1) : '0.0';
+
+        if (tiempoTranscurrido >= tiempoLavadoActual) {
+            estadoLavadora = 'FINALIZADO';
+            velocidadGiro = 0;
+            
+            document.getElementById('countdown').innerText = '0.0';
+            alert('El lavado ha terminado');
+
+            document.getElementById('sliderSuciedad').value = 0;
+            document.getElementById('sliderRopa').value = 0;
+            document.getElementById('sliderTejido').value = 0;
+            actualizarSimulacion(); 
+        }
+    }
+
+    // Girar tambor sobre eje Y
     tambor.rotation.y += velocidadGiro;
     
     controls.update();
     renderer.render(scene, camera);
 }
 
+// --- INICIAR TODO ---
 actualizarSimulacion();
 animate();

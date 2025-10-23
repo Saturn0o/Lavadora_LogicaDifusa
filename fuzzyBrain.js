@@ -24,7 +24,7 @@ function trimf(x, a, b, c) {
  */
 export function calcularSalidas(suciedad_in, ropa_in, tejido_in) {
 
-    // --- 1. FUZZIFICACIÓN (Sin cambios) ---
+    // --- 1. FUZZIFICACIÓN 
     let suciedad_Baja = trimf(suciedad_in, 0, 0, 5);
     let suciedad_Media = trimf(suciedad_in, 0, 5, 10);
     let suciedad_Alta = trimf(suciedad_in, 5, 10, 10);
@@ -37,7 +37,7 @@ export function calcularSalidas(suciedad_in, ropa_in, tejido_in) {
     let tejido_Normal = trimf(tejido_in, 0, 5, 10);
     let tejido_Resistente = trimf(tejido_in, 5, 10, 10);
 
-    // --- 2. EVALUACIÓN DE REGLAS (INFERENCIA) (Sin cambios) ---
+    // --- 2. EVALUACIÓN DE REGLAS (INFERENCIA) 
     let fuerza_r1 = ropa_Poca;
     let fuerza_r2 = ropa_Media;
     let fuerza_r3 = ropa_Mucha;
@@ -49,7 +49,7 @@ export function calcularSalidas(suciedad_in, ropa_in, tejido_in) {
     let fuerza_r9 = Math.min(suciedad_Baja, ropa_Mucha);
     let fuerza_r10 = Math.min(suciedad_Alta, ropa_Poca);
 
-    // --- 3. DEFUZZIFICACIÓN (NUEVO MÉTODO: CENTROIDE) ---
+    // --- 3. DEFUZZIFICACIÓN (CENTROIDE) ---
 
     // --- Agregación de Reglas (Mamdani MAX) ---
     // Agrupamos la fuerza MÁXIMA para cada posible salida
@@ -92,6 +92,8 @@ export function calcularSalidas(suciedad_in, ropa_in, tejido_in) {
 
     // --- Cálculo del Centroide (Discreto) ---
     // Esta función "muestrea" la forma de salida para encontrar su centro de gravedad.
+    // Para calcular un valor de la integral se usa el metodo numerico de la suma de riemann
+
     function calculateCentroid(rangeMin, rangeMax, shapeFunction, steps = 100) {
         let stepSize = (rangeMax - rangeMin) / steps;
         let numerator = 0;   // Suma de (altura * x)
